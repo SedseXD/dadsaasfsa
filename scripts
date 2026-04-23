@@ -1,0 +1,2207 @@
+ItemDatabase:
+
+local ItemDatabase = {}
+
+ItemDatabase.Rarities = {
+	Common = { Color = Color3.fromRGB(150, 150, 150), Odds = 60, Tier = 1 },
+	Uncommon = { Color = Color3.fromRGB(85, 255, 127), Odds = 25, Tier = 2 },
+	Rare = { Color = Color3.fromRGB(85, 170, 255), Odds = 10, Tier = 3 },
+	Legendary = { Color = Color3.fromRGB(255, 170, 0), Odds = 4, Tier = 4 },
+	Mythic = { Color = Color3.fromRGB(255, 85, 255), Odds = 1, Tier = 5 }
+}
+
+ItemDatabase.Items = {
+	-- COMMON (Tier 1)
+	["Classic Sword"] = { Rarity = "Common", BaseValueMin = 10, BaseValueMax = 25, GridSize = {1, 3}, ModelName = "ClassicSword" },
+	["Bloxy Cola"] = { Rarity = "Common", BaseValueMin = 15, BaseValueMax = 30, GridSize = {1, 1}, ModelName = "BloxyCola" },
+	["Pizza Box"] = { Rarity = "Common", BaseValueMin = 20, BaseValueMax = 45, GridSize = {2, 2}, ModelName = "PizzaBox" },
+	["Noob Head"] = { Rarity = "Common", BaseValueMin = 50, BaseValueMax = 80, GridSize = {2, 2}, ModelName = "NoobHead" },
+	["Cheezburger"] = { Rarity = "Common", BaseValueMin = 12, BaseValueMax = 28, GridSize = {1, 1}, ModelName = "Cheezburger" },
+
+	-- UNCOMMON (Tier 2)
+	["Gravity Coil"] = { Rarity = "Uncommon", BaseValueMin = 150, BaseValueMax = 300, GridSize = {2, 2}, ModelName = "GravityCoil" },
+	["Classic Slingshot"] = { Rarity = "Uncommon", BaseValueMin = 180, BaseValueMax = 350, GridSize = {2, 2}, ModelName = "Slingshot" },
+	["Tophat"] = { Rarity = "Uncommon", BaseValueMin = 300, BaseValueMax = 600, GridSize = {2, 2}, ModelName = "Tophat" },
+	["Taco"] = { Rarity = "Uncommon", BaseValueMin = 100, BaseValueMax = 250, GridSize = {1, 1}, ModelName = "Taco" },
+
+	-- RARE (Tier 3)
+	["Speed Coil"] = { Rarity = "Rare", BaseValueMin = 800, BaseValueMax = 1200, GridSize = {2, 2}, ModelName = "SpeedCoil" },
+	["Ice Dagger"] = { Rarity = "Rare", BaseValueMin = 1000, BaseValueMax = 1800, GridSize = {1, 2}, ModelName = "IceDagger" },
+	["Space Sandwich"] = { Rarity = "Rare", BaseValueMin = 1200, BaseValueMax = 1800, GridSize = {1, 2}, ModelName = "SpaceSandwich" },
+	["Golden Fedora"] = { Rarity = "Rare", BaseValueMin = 2000, BaseValueMax = 3500, GridSize = {2, 2}, ModelName = "GoldFedora" },
+	["Redcliff Greatsword"] = { Rarity = "Rare", BaseValueMin = 1700, BaseValueMax = 2800, GridSize = {2, 4}, ModelName = "RedcliffSword" },
+
+	-- LEGENDARY (Tier 4)
+	
+	["Illumina"] = { Rarity = "Legendary", BaseValueMin = 6500, BaseValueMax = 10000, GridSize = {1, 4}, ModelName = "Illumina" },
+	["Ghostwalker"] = { Rarity = "Legendary", BaseValueMin = 7000, BaseValueMax = 11000, GridSize = {1, 4}, ModelName = "Ghostwalker" },
+	["Clockwork's Headphones"] = { Rarity = "Legendary", BaseValueMin = 12000, BaseValueMax = 18000, GridSize = {2, 2}, ModelName = "CWHeadphones" },
+	["Valkyrie Helm"] = { Rarity = "Legendary", BaseValueMin = 15000, BaseValueMax = 25000, GridSize = {3, 3}, ModelName = "ValkyrieHelm" },
+
+	-- MYTHIC (Tier 5)
+	["Dominus Empyreus"] = { Rarity = "Mythic", BaseValueMin = 50000, BaseValueMax = 100000, GridSize = {3, 3}, ModelName = "DominusEmpyreus" },
+	["Dominus Frigidus"] = { Rarity = "Mythic", BaseValueMin = 75000, BaseValueMax = 150000, GridSize = {3, 3}, ModelName = "DominusFrigidus" },
+	["Dominus Overseer"] = { Rarity = "Mythic", BaseValueMin = 60000, BaseValueMax = 120000, GridSize = {3, 3}, ModelName = "DominusOverseer" },
+	["The Kleos Aphthiton"] = { Rarity = "Mythic", BaseValueMin = 100000, BaseValueMax = 250000, GridSize = {4, 4}, ModelName = "Kleos" },
+	["Lord of the Federation"] = { Rarity = "Mythic", BaseValueMin = 500000, BaseValueMax = 1000000, GridSize = {3, 3}, ModelName = "LOTF" }
+}
+
+function ItemDatabase.generateTrueValue(itemName)
+	local itemData = ItemDatabase.Items[itemName]
+	if not itemData then
+		return 0
+	end
+
+	return math.random(itemData.BaseValueMin, itemData.BaseValueMax)
+end
+
+return ItemDatabase
+
+
+AuctionManager:
+
+local AuctionManager = {}
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local SetupRosterEvent = Remotes:WaitForChild("SetupRosterEvent")
+local UpdateBidsEvent = Remotes:WaitForChild("UpdateBidsEvent")
+local AuctionSyncEvent = Remotes:WaitForChild("AuctionSyncEvent")
+local ItemRevealedEvent = Remotes:WaitForChild("ItemRevealedEvent")
+local AuctionEndEvent = Remotes:WaitForChild("AuctionEndEvent")
+local AuctioneerCallEvent = Remotes:WaitForChild("AuctioneerCallEvent")
+local ItemDatabase = require(ReplicatedStorage.Modules.ItemDatabase)
+local PlayerData = require(script.Parent.PlayerData)
+
+local BOT_NAMES = {
+	"StorageKing99", "BidMasterFlex", "xX_LootGoblin_Xx",
+	"RichUncle", "AuctionPro2026", "BargainHunter",
+	"CashMoneyRecord", "NoobBidder123"
+}
+
+-- Hidden backend-only AI behavior profiles (never sent to client)
+local BOT_PERSONALITIES = {
+	Aggressive = {
+		ThinkMin = 0.8,
+		ThinkMax = 1.5,
+		BidChance = 24,
+		RiskMin = 250,
+		RiskMax = 1500,
+		IncrementSteps = { 1, 1, 2, 2, 3 },
+		SnipeWindow = 3,
+		SnipeBonusChance = 8,
+		EarlyRoundBidChance = 70
+	},
+	Conservative = {
+		ThinkMin = 1.8,
+		ThinkMax = 3.0,
+		BidChance = 8,
+		RiskMin = 50,
+		RiskMax = 500,
+		IncrementSteps = { 1, 1, 1, 2 },
+		SnipeWindow = 2,
+		SnipeBonusChance = 3,
+		EarlyRoundBidChance = 40
+	},
+	Sniper = {
+		ThinkMin = 1.5,
+		ThinkMax = 2.6,
+		BidChance = 6,
+		RiskMin = 120,
+		RiskMax = 900,
+		IncrementSteps = { 1, 2, 2 },
+		SnipeWindow = 5,
+		SnipeBonusChance = 45,
+		EarlyRoundBidChance = 8
+	},
+	Chaotic = {
+		ThinkMin = 0.9,
+		ThinkMax = 2.4,
+		BidChance = 14,
+		RiskMin = 0,
+		RiskMax = 2200,
+		IncrementSteps = { 1, 1, 2, 3, 4 },
+		SnipeWindow = 4,
+		SnipeBonusChance = 18,
+		EarlyRoundBidChance = 55
+	}
+}
+
+local BOT_PERSONALITY_KEYS = { "Aggressive", "Conservative", "Sniper", "Chaotic" }
+
+AuctionManager.Settings = {
+	TotalRounds = 5,
+	RoundDuration = 20,      -- was effectively 15, now slower
+	InterRoundPause = 3,     -- was 2
+	BotThinkMin = 1.2,       -- bots do not think every second
+	BotThinkMax = 2.8,
+	BotBidChance = 10,       -- % per think cycle, was around 15 per second
+	BotRiskMin = 25,         -- willingness random add-on minimum
+	BotRiskMax = 700,
+	OpeningGracePeriod = 2   -- no bot bids in first seconds of each round
+}
+
+AuctionManager.AuctionTypes = {
+	["Storage Unit"] = {
+		AssetRequirement = 500,
+		ItemCount = 5,
+		BotMoneyRange = {1000, 3000},
+		MinBidIncrement = 50
+	},
+	["Warehouse"] = {
+		AssetRequirement = 2500,
+		ItemCount = 8,
+		BotMoneyRange = {5000, 15000},
+		MinBidIncrement = 250
+	}
+}
+
+local function fireToHumanParticipants(matchData, callback)
+	for _, p in ipairs(matchData.Participants) do
+		if not p.IsAI and p.PlayerObject then
+			callback(p.PlayerObject)
+		end
+	end
+end
+
+local function getRandomItem()
+	local totalWeight = 0
+	for _, rarityData in pairs(ItemDatabase.Rarities) do
+		totalWeight += rarityData.Odds
+	end
+
+	local roll = math.random(1, totalWeight)
+	local cumulative = 0
+	local chosenRarity = "Common"
+
+	for rarity, rarityData in pairs(ItemDatabase.Rarities) do
+		cumulative += rarityData.Odds
+		if roll <= cumulative then
+			chosenRarity = rarity
+			break
+		end
+	end
+
+	local possibleItems = {}
+	for itemName, itemData in pairs(ItemDatabase.Items) do
+		if itemData.Rarity == chosenRarity then
+			table.insert(possibleItems, itemName)
+		end
+	end
+
+	if #possibleItems == 0 then
+		return { Name = "Error Box", Rarity = "Common", Value = 10 }
+	end
+
+	local chosenItemName = possibleItems[math.random(1, #possibleItems)]
+	local trueValue = ItemDatabase.generateTrueValue(chosenItemName)
+	return { Name = chosenItemName, Rarity = chosenRarity, Value = trueValue }
+end
+
+local function getUnusedBotName(usedNames)
+	local candidates = {}
+	for _, name in ipairs(BOT_NAMES) do
+		if not usedNames[name] then
+			table.insert(candidates, name)
+		end
+	end
+
+	if #candidates == 0 then
+		return BOT_NAMES[math.random(1, #BOT_NAMES)] .. tostring(math.random(100, 999))
+	end
+
+	return candidates[math.random(1, #candidates)]
+end
+
+local function createBotBrain()
+	local personalityKey = BOT_PERSONALITY_KEYS[math.random(1, #BOT_PERSONALITY_KEYS)]
+	local personality = BOT_PERSONALITIES[personalityKey]
+	return {
+		PersonalityKey = personalityKey,
+		Personality = personality,
+		NextThinkAt = 0,
+		MaxWillingToPay = 0
+	}
+end
+
+local function generateBot(auctionTypeData, usedNames)
+	local botName = getUnusedBotName(usedNames)
+	usedNames[botName] = true
+
+	return {
+		IsAI = true,
+		UserId = "BOT_" .. botName,
+		Name = botName,
+		Money = math.random(auctionTypeData.BotMoneyRange[1], auctionTypeData.BotMoneyRange[2])
+	}
+end
+
+function AuctionManager.PlaceBid(matchData, participantId, bidAmount)
+	local bidder = nil
+	for _, p in ipairs(matchData.Participants) do
+		if p.UserId == participantId then
+			bidder = p
+			break
+		end
+	end
+
+	if not bidder then return false, "Bidder not found" end
+	if bidAmount <= matchData.CurrentBid then return false, "Bid must be higher!" end
+	if bidder.Money < bidAmount then return false, "Not enough money!" end
+
+	matchData.CurrentBid = bidAmount
+	matchData.HighestBidder = bidder
+
+	fireToHumanParticipants(matchData, function(player)
+		UpdateBidsEvent:FireClient(player, bidder.Name, bidAmount)
+	end)
+
+	return true
+end
+
+local function maybeBotBid(matchData, auctionTypeData, bot, brain)
+	if not brain then return end
+	if matchData.HighestBidder == bot then return end
+	if matchData.TimeLeft > (AuctionManager.Settings.RoundDuration - AuctionManager.Settings.OpeningGracePeriod) then
+		return
+	end
+
+	local personality = brain.Personality or {}
+	local snipeWindow = personality.SnipeWindow or 3
+
+	if matchData.TimeLeft > snipeWindow and math.random(1, 100) > (personality.EarlyRoundBidChance or 50) then
+		return
+	end
+
+	local thinkMin = personality.ThinkMin or AuctionManager.Settings.BotThinkMin
+	local thinkMax = personality.ThinkMax or AuctionManager.Settings.BotThinkMax
+	if thinkMax < thinkMin then
+		thinkMax = thinkMin
+	end
+
+	local now = os.clock()
+	if now < brain.NextThinkAt then return end
+	brain.NextThinkAt = now + thinkMin + math.random() * (thinkMax - thinkMin)
+
+	local riskMin = personality.RiskMin or AuctionManager.Settings.BotRiskMin
+	local riskMax = personality.RiskMax or AuctionManager.Settings.BotRiskMax
+	if riskMax < riskMin then
+		riskMax = riskMin
+	end
+	brain.MaxWillingToPay = matchData.RevealedValue + math.random(riskMin, riskMax)
+
+	local incrementSteps = personality.IncrementSteps or { 1 }
+	local chosenStep = incrementSteps[math.random(1, #incrementSteps)] or 1
+	local nextRequiredBid = matchData.CurrentBid + (auctionTypeData.MinBidIncrement * chosenStep)
+
+	if brain.MaxWillingToPay < nextRequiredBid then return end
+	if bot.Money < nextRequiredBid then return end
+
+	local bidChance = personality.BidChance or AuctionManager.Settings.BotBidChance
+	if matchData.TimeLeft <= snipeWindow then
+		bidChance += personality.SnipeBonusChance or 0
+	end
+
+	if math.random(1, 100) <= bidChance then
+		AuctionManager.PlaceBid(matchData, bot.UserId, nextRequiredBid)
+	end
+end
+
+local function runAuction(matchData, auctionTypeData)
+	table.sort(matchData.Loot, function(a, b)
+		return ItemDatabase.Rarities[a.Rarity].Tier > ItemDatabase.Rarities[b.Rarity].Tier
+	end)
+
+	local TOTAL_ROUNDS = AuctionManager.Settings.TotalRounds
+	local ROUND_DURATION = AuctionManager.Settings.RoundDuration
+
+	for currentRound = 1, TOTAL_ROUNDS do
+		matchData.State = "Round " .. currentRound
+		matchData.TimeLeft = ROUND_DURATION
+
+		if currentRound <= #matchData.Loot then
+			local revealedItem = matchData.Loot[currentRound]
+			matchData.RevealedValue += revealedItem.Value
+
+			fireToHumanParticipants(matchData, function(player)
+				ItemRevealedEvent:FireClient(player, revealedItem.Name)
+			end)
+		end
+
+		fireToHumanParticipants(matchData, function(player)
+			AuctionSyncEvent:FireClient(player, currentRound, matchData.TimeLeft)
+		end)
+
+		while matchData.TimeLeft > 0 do
+			task.wait(1)
+			matchData.TimeLeft -= 1
+
+			fireToHumanParticipants(matchData, function(player)
+				AuctionSyncEvent:FireClient(player, currentRound, matchData.TimeLeft)
+			end)
+
+			-- NEW FIX: ONLY shout "Going once/twice" on the Final Round (Round 5)
+			if currentRound == TOTAL_ROUNDS and matchData.HighestBidder then
+				if matchData.TimeLeft == 3 then
+					fireToHumanParticipants(matchData, function(p)
+						local AuctioneerCallEvent = ReplicatedStorage.Remotes:FindFirstChild("AuctioneerCallEvent")
+						if AuctioneerCallEvent then AuctioneerCallEvent:FireClient(p, "Once") end
+					end)
+				elseif matchData.TimeLeft == 2 then
+					fireToHumanParticipants(matchData, function(p)
+						local AuctioneerCallEvent = ReplicatedStorage.Remotes:FindFirstChild("AuctioneerCallEvent")
+						if AuctioneerCallEvent then AuctioneerCallEvent:FireClient(p, "Twice") end
+					end)
+				end
+			end
+
+			for _, participant in ipairs(matchData.Participants) do
+				if participant.IsAI then
+					maybeBotBid(matchData, auctionTypeData, participant, matchData.BotBrains[participant.UserId])
+				end
+			end
+		end
+		
+		if matchData.HighestBidder then
+			fireToHumanParticipants(matchData, function(p) AuctioneerCallEvent:FireClient(p, "Sold") end)
+		end
+
+		task.wait(AuctionManager.Settings.InterRoundPause)
+	end
+
+	matchData.State = "Ended"
+
+	local winnerName = "Nobody"
+	local winningBid = matchData.CurrentBid
+	local totalLootValue = 0
+	
+	if matchData.HighestBidder then
+		fireToHumanParticipants(matchData, function(p)
+			local AuctioneerCallEvent = ReplicatedStorage.Remotes:FindFirstChild("AuctioneerCallEvent")
+			if AuctioneerCallEvent then AuctioneerCallEvent:FireClient(p, "Sold") end
+		end)
+	end
+
+	for _, item in ipairs(matchData.Loot) do
+		totalLootValue += item.Value
+	end
+
+	if matchData.HighestBidder then
+		winnerName = matchData.HighestBidder.Name
+
+		if not matchData.HighestBidder.IsAI then
+			local winnerPlayer = matchData.HighestBidder.PlayerObject
+			PlayerData.UpdateMoney(winnerPlayer, -winningBid)
+
+			for _, item in ipairs(matchData.Loot) do
+				PlayerData.AddItem(winnerPlayer, item.Name, item.Value)
+			end
+		end
+	end
+
+	fireToHumanParticipants(matchData, function(player)
+		AuctionEndEvent:FireClient(player, winnerName, winningBid, totalLootValue)
+	end)
+end
+
+function AuctionManager.CreateMatch(realPlayersList, auctionTypeName)
+	local auctionTypeData = AuctionManager.AuctionTypes[auctionTypeName]
+	if not auctionTypeData then return nil end
+
+	local matchData = {
+		AuctionType = auctionTypeName,
+		Participants = {},
+		Loot = {},
+		RevealedCount = 0,
+		RevealedValue = 0,
+		CurrentBid = 0,
+		HighestBidder = nil,
+		State = "Waiting",
+		TimeLeft = 0,
+		BotBrains = {}
+	}
+
+	for _ = 1, auctionTypeData.ItemCount do
+		table.insert(matchData.Loot, getRandomItem())
+	end
+
+	local usedBotNames = {}
+	for _, player in ipairs(realPlayersList) do
+		local pData = PlayerData.Get(player)
+		table.insert(matchData.Participants, {
+			IsAI = false,
+			UserId = player.UserId,
+			Name = player.Name,
+			PlayerObject = player,
+			Money = pData.Money
+		})
+	end
+
+	while #matchData.Participants < 4 do
+		local bot = generateBot(auctionTypeData, usedBotNames)
+		table.insert(matchData.Participants, bot)
+		matchData.BotBrains[bot.UserId] = createBotBrain()
+	end
+
+	fireToHumanParticipants(matchData, function(player)
+		SetupRosterEvent:FireClient(player, matchData.Participants)
+	end)
+
+	task.spawn(function()
+		runAuction(matchData, auctionTypeData)
+	end)
+
+	return matchData
+end
+
+return AuctionManager
+
+
+ItemViewportService:
+
+local ServerStorage = game:GetService("ServerStorage")
+
+local ItemViewportService = {}
+
+local ITEM_MODELS_FOLDER_NAME = "ItemModels"
+
+local function normalizeName(value)
+	return string.lower((tostring(value or ""):gsub("[%s_%-]", "")))
+end
+
+local function resolveModelFromFolder(folder, requestedName)
+	if not folder then
+		return nil
+	end
+
+	-- 1) Exact direct child
+	local direct = folder:FindFirstChild(requestedName)
+	if direct and (direct:IsA("Model") or direct:IsA("BasePart")) then
+		return direct
+	end
+
+	-- 2) Recursive exact
+	local recursive = folder:FindFirstChild(requestedName, true)
+	if recursive and (recursive:IsA("Model") or recursive:IsA("BasePart")) then
+		return recursive
+	end
+
+	-- 3) Normalized fuzzy match (spaces/underscores/case insensitive)
+	local target = normalizeName(requestedName)
+	for _, descendant in ipairs(folder:GetDescendants()) do
+		if descendant:IsA("Model") or descendant:IsA("BasePart") then
+			if normalizeName(descendant.Name) == target then
+				return descendant
+			end
+		end
+	end
+
+	return nil
+end
+
+local function serializePart(part, modelPivot)
+	local data = {
+		Name = part.Name,
+		ClassName = part.ClassName,
+		Size = { part.Size.X, part.Size.Y, part.Size.Z },
+		Color = { part.Color.R, part.Color.G, part.Color.B },
+		Transparency = part.Transparency,
+		Reflectance = part.Reflectance,
+		Material = tostring(part.Material),
+		RelativeCFrame = { modelPivot:ToObjectSpace(part.CFrame):GetComponents() },
+	}
+
+	if part:IsA("Part") then
+		data.Shape = tostring(part.Shape)
+	elseif part:IsA("MeshPart") then
+		data.MeshId = part.MeshId
+		data.TextureID = part.TextureID
+	end
+
+	local specialMesh = part:FindFirstChildOfClass("SpecialMesh")
+	if specialMesh then
+		data.SpecialMesh = {
+			MeshType = tostring(specialMesh.MeshType),
+			MeshId = specialMesh.MeshId,
+			TextureId = specialMesh.TextureId,
+			Scale = { specialMesh.Scale.X, specialMesh.Scale.Y, specialMesh.Scale.Z },
+		}
+	end
+
+	return data
+end
+
+function ItemViewportService.GetSerializedModelData(modelName)
+	if type(modelName) ~= "string" or modelName == "" then
+		return nil, "Invalid model name"
+	end
+
+	local folder = ServerStorage:FindFirstChild(ITEM_MODELS_FOLDER_NAME)
+	if not folder then
+		return nil, "ServerStorage.ItemModels folder missing"
+	end
+
+	local resolved = resolveModelFromFolder(folder, modelName)
+	if not resolved then
+		return nil, "Model not found in ServerStorage.ItemModels for key: " .. tostring(modelName)
+	end
+
+	local model
+	if resolved:IsA("Model") then
+		model = resolved
+	elseif resolved:IsA("BasePart") then
+		-- Allow single-part assets in ItemModels
+		model = Instance.new("Model")
+		local clone = resolved:Clone()
+		clone.Parent = model
+		model.PrimaryPart = clone
+	else
+		return nil, "Resolved object is not a Model/BasePart"
+	end
+
+	local extentsSize = model:GetExtentsSize()
+	local pivot = model:GetPivot()
+
+	local parts = {}
+	for _, descendant in ipairs(model:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			table.insert(parts, serializePart(descendant, pivot))
+		end
+	end
+
+	if #parts == 0 then
+		if resolved:IsA("BasePart") then
+			model:Destroy()
+		end
+		return nil, "Model has no BasePart descendants"
+	end
+
+	local payload = {
+		ModelName = resolved.Name,
+		RequestedName = modelName,
+		ExtentsSize = { extentsSize.X, extentsSize.Y, extentsSize.Z },
+		Parts = parts,
+	}
+
+	if resolved:IsA("BasePart") then
+		model:Destroy()
+	end
+
+	return payload, nil
+end
+
+return ItemViewportService
+
+
+MarketSystem:
+
+local MarketSystem = {}
+
+-- Require our PlayerData module so we can manage money and items
+local PlayerData = require(script.Parent.PlayerData)
+
+-- This will hold all items currently up for sale
+MarketSystem.ActiveListings = {}
+
+-- This is the core logic for your dynamic pricing!
+local function calculateSellTime(askingPrice, trueValue)
+	-- Get the ratio. If TrueValue is 100 and AskingPrice is 50, ratio is 0.5.
+	local ratio = askingPrice / trueValue
+
+	if ratio <= 0.8 then
+		-- Underpriced (80% of value or less). Sells almost instantly!
+		return math.random(2, 5) 
+	elseif ratio <= 1.05 then
+		-- Fair price (Around 100% of value). Sells in normal time.
+		return math.random(15, 30) 
+	elseif ratio <= 1.3 then
+		-- A bit overpriced. Takes 1 to 2 minutes.
+		return math.random(60, 120) 
+	elseif ratio <= 1.6 then
+		-- Very overpriced. Takes 3 to 5 minutes.
+		return math.random(180, 300) 
+	else
+		-- Way too high (over 160% of true value). It will never sell.
+		return -1 
+	end
+end
+
+-- Function to put an item on the market
+function MarketSystem.ListObject(player, itemID, askingPrice)
+	local data = PlayerData.Get(player)
+	if not data then return false, "No data found" end
+
+	-- 1. Find the item in the player's inventory
+	local itemToSell = nil
+	for _, item in ipairs(data.Inventory) do
+		if item.ID == itemID then
+			itemToSell = item
+			break
+		end
+	end
+
+	if not itemToSell then return false, "Item not found in inventory" end
+	if askingPrice <= 0 then return false, "Price must be greater than 0" end
+
+	-- 2. Calculate how long it will take to sell
+	local sellTime = calculateSellTime(askingPrice, itemToSell.Value)
+	if sellTime == -1 then
+		return false, "Price is way too high! Nobody will buy this."
+	end
+
+	-- 3. Setup the player's listing table if it doesn't exist yet
+	if not MarketSystem.ActiveListings[player.UserId] then
+		MarketSystem.ActiveListings[player.UserId] = {}
+	end
+
+	-- 4. Temporarily remove the item from their inventory so they can't list it twice
+	PlayerData.RemoveItem(player, itemID)
+
+	local listing = {
+		ID = itemID,
+		Name = itemToSell.Name,
+		AskingPrice = askingPrice,
+		TrueValue = itemToSell.Value
+	}
+	table.insert(MarketSystem.ActiveListings[player.UserId], listing)
+
+	print(player.Name .. " listed " .. itemToSell.Name .. " for $" .. askingPrice .. ". It will sell in " .. sellTime .. " seconds.")
+
+	-- 5. Schedule the actual sale to happen in the background using task.delay
+	task.delay(sellTime, function()
+		-- Make sure the player is still in the game and the listing exists
+		if MarketSystem.ActiveListings[player.UserId] then
+
+			local foundIndex = nil
+			for i, l in ipairs(MarketSystem.ActiveListings[player.UserId]) do
+				if l.ID == itemID then
+					foundIndex = i
+					break
+				end
+			end
+
+			-- If the listing is still active, finalize the sale!
+			if foundIndex then
+				table.remove(MarketSystem.ActiveListings[player.UserId], foundIndex)
+				PlayerData.UpdateMoney(player, askingPrice)
+				print("SOLD! " .. player.Name .. " just made $" .. askingPrice .. " from their " .. itemToSell.Name)
+			end
+		end
+	end)
+
+	return true, "Item listed successfully!"
+end
+
+-- Function to handle if a player leaves while items are still selling
+function MarketSystem.CancelAllListings(player)
+	if MarketSystem.ActiveListings[player.UserId] then
+		local data = PlayerData.Get(player)
+
+		-- Give all unsold items back to their inventory
+		for _, listing in ipairs(MarketSystem.ActiveListings[player.UserId]) do
+			if data then
+				table.insert(data.Inventory, {
+					ID = listing.ID,
+					Name = listing.Name,
+					Value = listing.TrueValue
+				})
+			end
+		end
+
+		-- Clear their listings
+		MarketSystem.ActiveListings[player.UserId] = nil
+	end
+end
+
+return MarketSystem
+
+PlayerData:
+
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local PlayerDataStore = DataStoreService:GetDataStore("AuctionGameData_V1.1")
+
+local PlayerData = {}
+local sessionData = {} -- Stores data temporarily while the player is in the game
+
+-- The default profile for a brand new player
+local DEFAULT_MONEY = 25000
+-- Loads data when player joins
+function PlayerData.LoadData(player)
+	local success, data = pcall(function()
+		return PlayerDataStore:GetAsync(tostring(player.UserId))
+	end)
+
+	if success and data then
+		sessionData[player.UserId] = data
+	else
+		-- DEEP COPY FIX: Give every new player their own distinct table in memory
+		sessionData[player.UserId] = {
+			Money = DEFAULT_MONEY,
+			Inventory = {} 
+		}
+	end
+	return sessionData[player.UserId]
+end
+
+-- Saves data when player leaves
+function PlayerData.SaveData(player)
+	local data = sessionData[player.UserId]
+	if data then
+		local success, err = pcall(function()
+			PlayerDataStore:SetAsync(tostring(player.UserId), data)
+		end)
+		if not success then
+			warn("Failed to save data for " .. player.Name .. ": " .. err)
+		end
+	end
+end
+
+-- Returns the player's current data table
+function PlayerData.Get(player)
+	return sessionData[player.UserId]
+end
+
+-- Adds an item to the player's inventory with a Unique ID
+function PlayerData.AddItem(player, itemName, trueValue)
+	local data = sessionData[player.UserId]
+	if data then
+		local newItem = {
+			ID = HttpService:GenerateGUID(false), -- Generates a unique string (e.g., "A1B2-C3D4...")
+			Name = itemName,
+			Value = trueValue
+		}
+		table.insert(data.Inventory, newItem)
+		return newItem
+	end
+end
+
+-- Removes an item using its Unique ID (used when an item successfully sells)
+function PlayerData.RemoveItem(player, itemID)
+	local data = sessionData[player.UserId]
+	if data then
+		for index, item in ipairs(data.Inventory) do
+			if item.ID == itemID then
+				table.remove(data.Inventory, index)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Changes player money
+function PlayerData.UpdateMoney(player, amount)
+	local data = sessionData[player.UserId]
+	if data then
+		data.Money += amount
+
+		-- Update the Roblox Leaderstats UI if it exists
+		local leaderstats = player:FindFirstChild("leaderstats")
+		if leaderstats and leaderstats:FindFirstChild("Money") then
+			leaderstats.Money.Value = data.Money
+		end
+	end
+end
+
+-- Cleans up server memory when a player leaves
+function PlayerData.ClearSession(player)
+	sessionData[player.UserId] = nil
+end
+
+return PlayerData
+
+
+AuctionServerConnector:
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StartAuctionEvent = ReplicatedStorage.Remotes.StartAuctionEvent
+local PlaceBidEvent = ReplicatedStorage.Remotes.PlaceBidEvent
+-- Require our AuctionManager module
+local AuctionManager = require(script.Parent.Modules.AuctionManager)
+local PlayerData = require(script.Parent.Modules.PlayerData)
+local activeMatches = {} 
+StartAuctionEvent.OnServerEvent:Connect(function(player, auctionTypeName)
+	local auctionTypeData = AuctionManager.AuctionTypes[auctionTypeName]
+	if not auctionTypeData then return end
+
+	local pData = PlayerData.Get(player)
+	if pData and pData.Money >= auctionTypeData.AssetRequirement then
+		print(player.Name .. " is entering a " .. auctionTypeName .. " auction.")
+
+		-- Create the match and store it in our dictionary using the Player's UserId
+		local newMatch = AuctionManager.CreateMatch({player}, auctionTypeName)
+		activeMatches[player.UserId] = newMatch
+	end
+end)
+
+-- Handle the Bidding Event
+PlaceBidEvent.OnServerEvent:Connect(function(player, bidAmount)
+	local currentMatch = activeMatches[player.UserId]
+
+	if currentMatch then
+		-- Call the logic we built in Phase 5!
+		local success, message = AuctionManager.PlaceBid(currentMatch, player.UserId, bidAmount)
+
+		if not success then
+			-- If the bid failed (e.g. not enough money, or bid is too low)
+			warn(player.Name .. " bid failed: " .. message)
+		end
+	else
+		warn(player.Name .. " tried to bid, but is not in an active match!")
+	end
+end)
+
+local Players = game:GetService("Players")
+
+-- Prevent memory leaks! Clear their active match when they leave.
+Players.PlayerRemoving:Connect(function(player)
+	if activeMatches[player.UserId] then
+		activeMatches[player.UserId] = nil
+	end
+end)
+
+GameSetup:
+
+local Players = game:GetService("Players")
+
+local PlayerData = require(script.Parent.Modules.PlayerData)
+local MarketSystem = require(script.Parent.Modules.MarketSystem) -- NEW LINE
+local AuctionManager = require(script.Parent.Modules.AuctionManager)
+-- When a player joins
+local function onPlayerAdded(player)
+	local data = PlayerData.LoadData(player)
+
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	leaderstats.Parent = player
+
+	local money = Instance.new("NumberValue")
+	money.Name = "Money"
+	money.Value = data.Money
+	money.Parent = leaderstats
+
+	print(player.Name .. " loaded in with $" .. data.Money)
+
+	-- === QUICK TEST: Simulate starting an auction ===
+	
+	-- ================================================
+end
+
+-- When a player leaves
+local function onPlayerRemoving(player)
+	-- Cancel listings BEFORE saving data, so items go back to the inventory
+	MarketSystem.CancelAllListings(player) 
+
+	PlayerData.SaveData(player)
+	PlayerData.ClearSession(player)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(onPlayerRemoving)
+
+game:BindToClose(function()
+	for _, player in ipairs(Players:GetPlayers()) do
+		MarketSystem.CancelAllListings(player) -- Also cancel on server shutdown
+		PlayerData.SaveData(player)
+	end
+end)
+
+MarketServerConnector:
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PlayerData = require(script.Parent.Modules.PlayerData)
+local MarketSystem = require(script.Parent.Modules.MarketSystem)
+
+local GetInventoryFunc = ReplicatedStorage.Remotes.GetInventoryFunction
+local SellItemEvent = ReplicatedStorage.Remotes.SellItemEvent
+
+-- When the client asks for their inventory, send it back!
+GetInventoryFunc.OnServerInvoke = function(player)
+	local data = PlayerData.Get(player)
+	if data then
+		return data.Inventory
+	end
+	return {}
+end
+
+-- When the client asks to sell an item
+SellItemEvent.OnServerEvent:Connect(function(player, itemID, askingPrice)
+	-- Make sure the price is a valid number
+	if type(askingPrice) ~= "number" or askingPrice <= 0 then return end
+
+	-- Call the dynamic market system we built in Phase 3
+	local success, message = MarketSystem.ListObject(player, itemID, askingPrice)
+
+	if success then
+		print(player.Name .. " successfully listed an item!")
+		-- It will automatically sell in the background based on the math we wrote!
+	else
+		warn("Failed to list item: " .. message)
+	end
+end)
+
+ViewportServerConnector:
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ItemViewportService = require(script.Parent.Modules.ItemViewportService)
+
+local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
+
+local getModelDataFunction = remotesFolder:FindFirstChild("GetItemModelViewportData")
+if not getModelDataFunction then
+	getModelDataFunction = Instance.new("RemoteFunction")
+	getModelDataFunction.Name = "GetItemModelViewportData"
+	getModelDataFunction.Parent = remotesFolder
+end
+
+local warnedMissing = {}
+
+getModelDataFunction.OnServerInvoke = function(player, modelName, itemName)
+	local payload, err = ItemViewportService.GetSerializedModelData(modelName)
+	if not payload and itemName and itemName ~= modelName then
+		payload, err = ItemViewportService.GetSerializedModelData(itemName)
+	end
+
+	if not payload then
+		local key = tostring(modelName) .. "|" .. tostring(itemName)
+		if not warnedMissing[key] then
+			warnedMissing[key] = true
+			warn("Viewport model request failed for " .. player.Name .. ": " .. tostring(err))
+		end
+		return nil
+	end
+
+	return payload
+end
+
+UIController:
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local auctionUI = playerGui:WaitForChild("AuctionUI")
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local StartAuctionEvent = Remotes:WaitForChild("StartAuctionEvent")
+local ItemRevealedEvent = Remotes:WaitForChild("ItemRevealedEvent")
+local AuctionSyncEvent = Remotes:WaitForChild("AuctionSyncEvent")
+local PlaceBidEvent = Remotes:WaitForChild("PlaceBidEvent")
+local SetupRosterEvent = Remotes:WaitForChild("SetupRosterEvent")
+local UpdateBidsEvent = Remotes:WaitForChild("UpdateBidsEvent")
+local AuctionEndEvent = Remotes:WaitForChild("AuctionEndEvent")
+local GetInventoryFunc = Remotes:WaitForChild("GetInventoryFunction")
+local SellItemEvent = Remotes:WaitForChild("SellItemEvent")
+
+local GridSystem = require(script.Parent:WaitForChild("GridSystem"))
+local ItemViewportClient = require(script.Parent:WaitForChild("ItemViewportClient"))
+local ItemDatabase = require(ReplicatedStorage.Modules.ItemDatabase)
+
+-- Audio
+local idleMusic = SoundService:WaitForChild("IdleMusic")
+local auctionMusic = SoundService:WaitForChild("AuctionMusic")
+local hoverSfx = SoundService:WaitForChild("HoverSFX")
+local clickSfx = SoundService:WaitForChild("ClickSFX")
+local slideSfx = SoundService:WaitForChild("SlideSFX")
+
+-- Main menu
+local mainMenu = auctionUI:WaitForChild("MainMenu")
+local playButton = mainMenu:WaitForChild("PlayButton")
+local inventoryBtn = mainMenu:WaitForChild("InventoryButton")
+
+-- Auction list
+local auctionListScreen = auctionUI:WaitForChild("AuctionListScreen")
+local closeMapBtn = auctionListScreen:WaitForChild("CloseMapBtn")
+local sidePanel = auctionListScreen:WaitForChild("SidePanel")
+local scrollContainer = auctionListScreen:WaitForChild("ScrollContainer")
+local templateCard = scrollContainer:WaitForChild("TemplateCard")
+
+-- Side panel
+local sideTitle = sidePanel:WaitForChild("Title")
+local requirementLabel = sidePanel:WaitForChild("RequirementLabel")
+local startAuctionBtn = sidePanel:WaitForChild("StartBtn")
+local valueLabel = sidePanel:WaitForChild("ValueLabel")
+local closeSideBtn = sidePanel:WaitForChild("CloseSideBtn")
+
+-- Active auction
+local activeAuctionFrame = auctionUI:WaitForChild("ActiveAuctionFrame")
+local timerLabel = activeAuctionFrame:WaitForChild("TimerLabel")
+local leftPanel = activeAuctionFrame:WaitForChild("LeftPanel")
+local rightPanel = activeAuctionFrame:WaitForChild("RightPanel")
+local gridContainer = rightPanel:WaitForChild("GridContainer")
+local bottomPanel = activeAuctionFrame:WaitForChild("BottomPanel")
+local bidButton = bottomPanel:WaitForChild("BidButton")
+local bidInput = bottomPanel:WaitForChild("BidInput")
+
+-- End screen
+local endScreen = auctionUI:WaitForChild("EndScreen")
+local popup = endScreen:WaitForChild("Frame")
+local winnerText = popup:WaitForChild("WinnerText")
+local spentText = popup:WaitForChild("SpentText")
+local valueText = popup:WaitForChild("ValueText")
+local profitText = popup:WaitForChild("ProfitText")
+local closeEndBtn = popup:WaitForChild("CloseBtn")
+
+-- Inventory
+local inventoryScreen = auctionUI:WaitForChild("InventoryScreen")
+local closeInvBtn = inventoryScreen:WaitForChild("CloseInvBtn")
+local itemList = inventoryScreen:WaitForChild("ItemList")
+local sellPanel = inventoryScreen:WaitForChild("SellPanel")
+local sellItemNameText = sellPanel:WaitForChild("ItemNameText")
+local sellPriceInput = sellPanel:WaitForChild("PriceInput")
+local confirmSellBtn = sellPanel:WaitForChild("ConfirmSellBtn")
+local sellPreviewViewport = sellPanel:FindFirstChild("ItemViewport") or sellPanel:FindFirstChildWhichIsA("ViewportFrame", true)
+local avatarPreview = mainMenu:WaitForChild("AvatarPreview")
+local worldModel = avatarPreview:WaitForChild("WorldModel")
+-- Data
+local AuctionData = {
+	["Storage Unit"] = {
+		AssetRequirement = 500,
+		ExpectedValue = "Low - Average",
+		Bidders = 4,
+		Image = "rbxassetid://0"
+	},
+	["Warehouse"] = {
+		AssetRequirement = 2500,
+		ExpectedValue = "Average - High",
+		Bidders = 4,
+		Image = "rbxassetid://0"
+	}
+}
+
+local originalPositions = {}
+local originalSizes = {}
+local selectedAuctionType = nil
+local selectedItemID = nil
+local isConfirmingBid = false
+
+local MAX_VOLUME = 0.3
+
+-- Main-menu money UI
+local leaderstats = player:WaitForChild("leaderstats")
+local moneyValue = leaderstats:WaitForChild("Money")
+
+-- You will create this manually in the UI
+local moneyCounterLabel = mainMenu:FindFirstChild("MoneyCounterLabel")
+	or mainMenu:FindFirstChild("MoneyCounter")
+	or mainMenu:FindFirstChild("MoneyText")
+
+local moneyPopupLabel = mainMenu:FindFirstChild("MoneyPopupLabel")
+if not moneyPopupLabel then
+	moneyPopupLabel = Instance.new("TextLabel")
+	moneyPopupLabel.Name = "MoneyPopupLabel"
+	moneyPopupLabel.AnchorPoint = Vector2.new(1, 0)
+	moneyPopupLabel.Position = UDim2.new(-5, 0, 0, 0)
+	moneyPopupLabel.Size = UDim2.new(0, 160, 0, 30)
+	moneyPopupLabel.BackgroundTransparency = 1
+	moneyPopupLabel.TextColor3 = Color3.fromRGB(85, 255, 127)
+	moneyPopupLabel.FontFace = Font.fromId(12187375716) 
+	moneyPopupLabel.TextScaled = true
+	moneyPopupLabel.Text = "+$50"
+	moneyPopupLabel.TextTransparency = 1
+	moneyPopupLabel.ZIndex = 11
+	moneyPopupLabel.Parent = moneyCounterLabel
+end
+
+local strokee = Instance.new("UIStroke")
+strokee.Parent = moneyPopupLabel
+strokee.Color = Color3.fromRGB(0, 0, 0)
+strokee.Thickness = 3
+strokee.Transparency = 0
+
+local moneyPopupSfx = mainMenu:FindFirstChild("MoneyPopupSFX")
+if not moneyPopupSfx then
+	moneyPopupSfx = Instance.new("Sound")
+	moneyPopupSfx.Name = "MoneyPopupSFX"
+	moneyPopupSfx.SoundId = "rbxassetid://120891770644830"
+	moneyPopupSfx.Volume = 0.9
+	moneyPopupSfx.RollOffMaxDistance = 60
+	moneyPopupSfx.Parent = mainMenu
+end
+
+local lastMenuMoney = moneyValue.Value
+
+local cardDisplayOrder = {}
+local cardOriginalSizes = {}
+
+local function setDescendantsTransparency(guiObject, value)
+	for _, descendant in ipairs(guiObject:GetDescendants()) do
+		if descendant:IsA("TextLabel") or descendant:IsA("TextButton") then
+			descendant.TextTransparency = value
+		elseif descendant:IsA("ImageLabel") or descendant:IsA("ImageButton") then
+			descendant.ImageTransparency = value
+		elseif descendant:IsA("Frame") then
+			descendant.BackgroundTransparency = value
+		end
+	end
+end
+
+local function truncateWithDots(text, maxChars)
+	local value = tostring(text or "")
+	if #value <= maxChars then
+		return value
+	end
+	if maxChars <= 3 then
+		return string.sub(value, 1, maxChars)
+	end
+	return string.sub(value, 1, maxChars - 3) .. "..."
+end
+
+local function formatMoney(value)
+	local num = tonumber(value) or 0
+	local negative = num < 0
+	num = math.abs(math.floor(num))
+	local str = tostring(num)
+	local formatted = str:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+	if negative then
+		formatted = "-" .. formatted
+	end
+	return "$" .. formatted
+end
+
+local function updateMoneyCounter()
+	if not moneyCounterLabel then return end
+	moneyCounterLabel.Text = formatMoney(moneyValue.Value)
+end
+
+local function playMoneyPopup(delta)
+	if not delta or delta == 0 then return end
+
+	if delta > 0 then
+		moneyPopupLabel.Text = "+" .. formatMoney(delta)
+		moneyPopupLabel.TextColor3 = Color3.fromRGB(85, 255, 127)
+	else
+		moneyPopupLabel.Text = "-" .. formatMoney(math.abs(delta))
+		moneyPopupLabel.TextColor3 = Color3.fromRGB(255, 85, 85)
+	end
+
+	moneyPopupLabel.Position = UDim2.new(0.98, 0, 0.095, 0)
+	moneyPopupLabel.TextTransparency = 1
+
+	local fadeIn = TweenService:Create(moneyPopupLabel, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		TextTransparency = 0
+	})
+	local strokeFadeIn = TweenService:Create(strokee, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = 0
+	})
+	local floatOut = TweenService:Create(moneyPopupLabel, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0.98, 0, 0.04, 0),
+		TextTransparency = 1
+	})
+	local strokeFadeOut = TweenService:Create(strokee, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = 1
+	})
+
+	moneyPopupSfx:Play()
+	fadeIn:Play()
+	strokeFadeIn:Play()
+	task.delay(1, function()
+		floatOut:Play()
+		strokeFadeOut:Play()
+	end)
+end
+
+local function refreshMainMenuMoney(playPopup)
+	local newMoney = moneyValue.Value
+	local delta = newMoney - lastMenuMoney
+	updateMoneyCounter()
+	if playPopup and delta ~= 0 then
+		playMoneyPopup(delta)
+	end
+	lastMenuMoney = newMoney
+end
+
+local function animateButton(button)
+	if originalSizes[button] then return end
+	originalSizes[button] = button.Size
+
+	button.MouseEnter:Connect(function()
+		hoverSfx:Play()
+		TweenService:Create(button, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = UDim2.new(
+				originalSizes[button].X.Scale * 1.05, originalSizes[button].X.Offset * 1.05,
+				originalSizes[button].Y.Scale * 1.05, originalSizes[button].Y.Offset * 1.05
+			)
+		}):Play()
+	end)
+
+	button.MouseLeave:Connect(function()
+		TweenService:Create(button, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = originalSizes[button]
+		}):Play()
+	end)
+
+	button.MouseButton1Down:Connect(function()
+		clickSfx:Play()
+		TweenService:Create(button, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = UDim2.new(
+				originalSizes[button].X.Scale * 0.95, originalSizes[button].X.Offset * 0.95,
+				originalSizes[button].Y.Scale * 0.95, originalSizes[button].Y.Offset * 0.95
+			)
+		}):Play()
+	end)
+
+	button.MouseButton1Up:Connect(function()
+		TweenService:Create(button, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = UDim2.new(
+				originalSizes[button].X.Scale * 1.05, originalSizes[button].X.Offset * 1.05,
+				originalSizes[button].Y.Scale * 1.05, originalSizes[button].Y.Offset * 1.05
+			)
+		}):Play()
+	end)
+end
+
+local function openFrame(frame)
+	if not originalPositions[frame] then
+		originalPositions[frame] = frame.Position
+	end
+
+	slideSfx:Play()
+	frame.Position = originalPositions[frame] + UDim2.new(0, 0, 1, 0)
+	frame.Visible = true
+
+	TweenService:Create(frame, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = originalPositions[frame]
+	}):Play()
+end
+
+local function closeFrame(frame, onCompleted)
+	if not originalPositions[frame] then
+		originalPositions[frame] = frame.Position
+	end
+
+	slideSfx:Play()
+	local tween = TweenService:Create(frame, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+		Position = originalPositions[frame] + UDim2.new(0, 0, 1, 0)
+	})
+	tween:Play()
+	tween.Completed:Once(function()
+		frame.Visible = false
+		if onCompleted then
+			onCompleted()
+		end
+	end)
+end
+
+local function switchMusic(trackToPlay, trackToStop)
+	if not trackToPlay.IsPlaying then
+		trackToPlay.Volume = 0
+		trackToPlay:Play()
+	end
+
+	TweenService:Create(trackToPlay, TweenInfo.new(1.5), { Volume = MAX_VOLUME }):Play()
+
+	if trackToStop.IsPlaying then
+		local fadeOut = TweenService:Create(trackToStop, TweenInfo.new(1.5), { Volume = 0 })
+		fadeOut:Play()
+		fadeOut.Completed:Once(function()
+			trackToStop:Stop()
+		end)
+	end
+end
+
+local function resetCardsForOpen()
+	for _, card in ipairs(cardDisplayOrder) do
+		local size = cardOriginalSizes[card]
+		if size then
+			card.Visible = true
+			card.ClipsDescendants = true
+			card.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 0)
+			card.BackgroundTransparency = 1
+			setDescendantsTransparency(card, 1)
+		end
+	end
+end
+
+local function animateCardsIn()
+	for index, card in ipairs(cardDisplayOrder) do
+		local size = cardOriginalSizes[card]
+		if size then
+			task.delay((index - 1) * 0.08, function()
+				local tweenInfo = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+				TweenService:Create(card, tweenInfo, {
+					Size = size,
+					BackgroundTransparency = 0
+				}):Play()
+				setDescendantsTransparency(card, 0)
+			end)
+		end
+	end
+end
+
+local function clearGrid()
+	GridSystem.ResetGrid()
+	for _, child in ipairs(gridContainer:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+end
+
+local function createViewportAvatar(viewportFrame, userId, isAI)
+	for _, child in ipairs(viewportFrame:GetChildren()) do
+		child:Destroy()
+	end
+
+	local camera = Instance.new("Camera")
+	camera.Parent = viewportFrame
+	viewportFrame.CurrentCamera = camera
+
+	local model
+	if isAI then
+		model = Instance.new("Model")
+		local part = Instance.new("Part")
+		part.Size = Vector3.new(4, 4, 2)
+		part.Color = Color3.fromRGB(150, 150, 150)
+		part.Anchored = true
+		part.Parent = model
+		model.PrimaryPart = part
+	else
+		-- FIX: Find whichever player owns this slide (You OR another real player)
+		local targetPlayer = Players:GetPlayerByUserId(userId)
+
+		if targetPlayer and targetPlayer.Character then
+			-- Clone their live character
+			targetPlayer.Character.Archivable = true
+			model = targetPlayer.Character:Clone()
+			targetPlayer.Character.Archivable = false
+		else
+			-- Fallback: If they haven't loaded in yet, pull their avatar from Roblox's website!
+			pcall(function()
+				model = Players:CreateHumanoidModelFromUserId(userId)
+			end)
+		end
+	end
+
+	if not model then return end
+	model.Parent = viewportFrame
+
+	local hrp = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart")
+	local head = model:FindFirstChild("Head") or hrp
+	if hrp and head then
+		local forwardVector = hrp.CFrame.LookVector
+		local cameraPos = head.Position + (forwardVector * 4)
+		camera.CFrame = CFrame.new(cameraPos, head.Position)
+	end
+end
+
+local function loadInventory()
+	for _, child in ipairs(itemList:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+
+	local myItems = GetInventoryFunc:InvokeServer()
+	for _, item in ipairs(myItems) do
+		local itemData = ItemDatabase.Items[item.Name]
+		if not itemData then
+			continue
+		end
+
+		local rarityColor = Color3.fromRGB(100, 100, 100)
+		if ItemDatabase.Rarities[itemData.Rarity] then
+			rarityColor = ItemDatabase.Rarities[itemData.Rarity].Color
+		end
+
+		local itemBtn = Instance.new("TextButton")
+		itemBtn.Name = tostring(item.ID)
+		itemBtn.Size = UDim2.new(0, 92, 0, 92)
+		itemBtn.BackgroundColor3 = rarityColor
+		itemBtn.BorderSizePixel = 2
+		itemBtn.AutoButtonColor = true
+		itemBtn.Text = ""
+		itemBtn.TextTransparency = 1
+		itemBtn.TextScaled = false
+		itemBtn.TextXAlignment = Enum.TextXAlignment.Center
+		itemBtn.TextYAlignment = Enum.TextYAlignment.Center
+		itemBtn.Parent = itemList
+
+		local titleBar = Instance.new("TextLabel")
+		titleBar.Name = "ItemTitle"
+		titleBar.Size = UDim2.new(1, 0, 0, 18)
+		titleBar.Position = UDim2.new(0, 0, 0, 0)
+		titleBar.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+		titleBar.BackgroundTransparency = 0.2
+		titleBar.BorderSizePixel = 0
+		titleBar.Text = truncateWithDots(item.Name, 14)
+		titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
+		titleBar.TextSize = 12
+		titleBar.Font = Enum.Font.GothamSemibold
+		titleBar.TextXAlignment = Enum.TextXAlignment.Center
+		titleBar.TextYAlignment = Enum.TextYAlignment.Center
+		titleBar.ZIndex = 3
+		titleBar.Parent = itemBtn
+
+		local viewport = Instance.new("ViewportFrame")
+		viewport.Name = "ModelViewport"
+		viewport.Size = UDim2.new(1, -8, 1, -26)
+		viewport.Position = UDim2.new(0, 4, 0, 22)
+		viewport.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+		viewport.BorderSizePixel = 0
+		viewport.ZIndex = 2
+		viewport.Parent = itemBtn
+
+		local ok = ItemViewportClient.RenderModel(viewport, itemData.ModelName, item.Name)
+		if not ok then
+			viewport.BackgroundColor3 = Color3.fromRGB(40, 22, 22)
+		end
+
+		itemBtn.MouseButton1Click:Connect(function()
+			selectedItemID = item.ID
+			sellItemNameText.Text = "Selling: " .. item.Name .. "\nRarity: " .. tostring(itemData.Rarity)
+			sellPriceInput.Text = ""
+			sellPanel.Visible = true
+
+			if sellPreviewViewport then
+				local rendered = ItemViewportClient.RenderModel(sellPreviewViewport, itemData.ModelName, item.Name)
+				if rendered then
+					ItemViewportClient.StartAutoRotate(sellPreviewViewport, 55)
+				else
+					ItemViewportClient.StopAutoRotate(sellPreviewViewport)
+				end
+			end
+		end)
+	end
+end
+
+-- We need ContentProvider for the debugs! Add this at the top of the function:
+local ContentProvider = game:GetService("ContentProvider")
+
+-- === MAIN MENU 3D AVATAR (WITH DEBUGS) ===
+local function setupMainMenuAvatar()
+	print("[DEBUG] Setting up Main Menu Avatar...")
+
+	for _, child in ipairs(worldModel:GetChildren()) do
+		child:Destroy()
+	end
+
+	local success, clone = pcall(function()
+		return Players:CreateHumanoidModelFromUserId(player.UserId)
+	end)
+
+	if not success or not clone then 
+		warn("[DEBUG] Failed to fetch avatar!")
+		return 
+	end
+
+	local cloneHumanoid = clone:WaitForChild("Humanoid")
+	print("[DEBUG] Avatar fetched successfully. RigType: " .. tostring(cloneHumanoid.RigType))
+
+	local defaultAnimate = clone:FindFirstChild("Animate")
+	if defaultAnimate then
+		defaultAnimate:Destroy()
+		print("[DEBUG] Destroyed default Animate script.")
+	end
+
+	local cloneHrp = clone:WaitForChild("HumanoidRootPart")
+	cloneHrp.Anchored = true
+	clone.Parent = worldModel
+	print("[DEBUG] Parented to WorldModel.")
+
+	-- Camera Setup
+	local camera = Instance.new("Camera")
+	camera.Parent = avatarPreview
+	avatarPreview.CurrentCamera = camera
+
+	local forwardVector = cloneHrp.CFrame.LookVector
+	local cameraPos = cloneHrp.Position + (forwardVector * 4) + Vector3.new(0, 1.5, 0)
+	camera.CFrame = CFrame.new(cameraPos, cloneHrp.Position + Vector3.new(0, 1.5, 0))
+
+	-- Animation Setup
+	local animator = cloneHumanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		animator = Instance.new("Animator")
+		animator.Parent = cloneHumanoid
+		print("[DEBUG] Created new Animator.")
+	else
+		print("[DEBUG] Animator already exists.")
+	end
+
+	local anim = Instance.new("Animation")
+	anim.AnimationId = "rbxassetid://85412589707968"
+
+	print("[DEBUG] Attempting to Preload animation...")
+	-- Preload the animation to catch asset errors (like ownership or moderation)
+	local preloadSuccess, preloadErr = pcall(function()
+		ContentProvider:PreloadAsync({anim})
+	end)
+
+	if not preloadSuccess then
+		warn("[DEBUG] Preload completely failed! Error: " .. tostring(preloadErr))
+	else
+		print("[DEBUG] Preload executed without fatal errors.")
+	end
+
+	local animTrack = animator:LoadAnimation(anim)
+	print("[DEBUG] Animation loaded into Animator. Track length: " .. tostring(animTrack.Length))
+
+	if animTrack.Length == 0 then
+		warn("[DEBUG] WARNING: Animation length is 0! Waiting to see if it downloads...")
+
+		-- Wait a max of 3 seconds to see if the keyframes ever arrive
+		local timeout = 3
+		while animTrack.Length == 0 and timeout > 0 do
+			task.wait(0.5)
+			timeout -= 0.5
+			print("[DEBUG] Re-checking length... " .. tostring(animTrack.Length))
+		end
+
+		if animTrack.Length == 0 then
+			warn("[DEBUG] CRITICAL: The animation failed to download to the client. This means either: 1. You don't own the animation. 2. It is moderated. 3. The ID is invalid.")
+		end
+	end
+
+	animTrack.Priority = Enum.AnimationPriority.Action 
+	animTrack.Looped = true
+	animTrack:Play()
+	print("[DEBUG] Play() called. Is playing?: " .. tostring(animTrack.IsPlaying))
+end
+
+-- Run the setup function in the background as soon as the script loads
+task.spawn(setupMainMenuAvatar)
+
+-- Animate permanent buttons
+animateButton(playButton)
+animateButton(closeMapBtn)
+animateButton(closeSideBtn)
+animateButton(startAuctionBtn)
+animateButton(bidButton)
+animateButton(inventoryBtn)
+animateButton(closeInvBtn)
+animateButton(confirmSellBtn)
+animateButton(closeEndBtn)
+
+-- Build auction cards
+for auctionName, data in pairs(AuctionData) do
+	local card = templateCard:Clone()
+	card.Name = "Card_" .. auctionName
+	card.Visible = true
+
+	card:WaitForChild("Title").Text = string.upper(auctionName)
+	card:WaitForChild("ReqText").Text = "Requirement: $" .. data.AssetRequirement
+	card:WaitForChild("ValueText").Text = "Value: " .. data.ExpectedValue
+	card:WaitForChild("BiddersText").Text = "Bidders: " .. data.Bidders
+
+	local openBtn = card:WaitForChild("OpenBtn")
+	animateButton(openBtn)
+
+	openBtn.MouseButton1Click:Connect(function()
+		selectedAuctionType = auctionName
+		sideTitle.Text = string.upper(auctionName)
+		requirementLabel.Text = "Requirement: $" .. data.AssetRequirement
+		valueLabel.Text = "Expected Value: " .. data.ExpectedValue
+
+		if not sidePanel.Visible then
+			sidePanel.ZIndex = 5
+			openFrame(sidePanel)
+		end
+	end)
+
+	card.Parent = scrollContainer
+	table.insert(cardDisplayOrder, card)
+	cardOriginalSizes[card] = card.Size
+end
+
+templateCard.Visible = false
+resetCardsForOpen()
+
+idleMusic.Volume = MAX_VOLUME
+idleMusic:Play()
+
+updateMoneyCounter()
+moneyValue:GetPropertyChangedSignal("Value"):Connect(function()
+	if mainMenu.Visible then
+		refreshMainMenuMoney(true)
+	else
+		updateMoneyCounter()
+	end
+end)
+
+mainMenu:GetPropertyChangedSignal("Visible"):Connect(function()
+	if mainMenu.Visible then
+		refreshMainMenuMoney(true)
+	end
+end)
+
+task.defer(function()
+	if mainMenu.Visible then
+		refreshMainMenuMoney(false)
+	end
+end)
+
+-- Main menu -> Auction list
+playButton.MouseButton1Click:Connect(function()
+	auctionListScreen.ZIndex = 10
+	openFrame(auctionListScreen)
+	sidePanel.Visible = false
+
+	resetCardsForOpen()
+	task.delay(0.15, animateCardsIn)
+
+	task.delay(0.6, function()
+		mainMenu.Visible = false
+	end)
+end)
+
+-- Auction list -> Main menu
+closeMapBtn.MouseButton1Click:Connect(function()
+	mainMenu.ZIndex = 1
+	mainMenu.Visible = true
+	sidePanel.Visible = false
+	closeFrame(auctionListScreen, function()
+		resetCardsForOpen()
+	end)
+end)
+
+closeSideBtn.MouseButton1Click:Connect(function()
+	closeFrame(sidePanel)
+end)
+
+-- Start auction (single, fixed handler)
+startAuctionBtn.MouseButton1Click:Connect(function()
+	if not selectedAuctionType then return end
+
+	activeAuctionFrame.ZIndex = 10
+	openFrame(activeAuctionFrame)
+
+	task.delay(0.6, function()
+		auctionListScreen.Visible = false
+		sidePanel.Visible = false
+	end)
+
+	switchMusic(auctionMusic, idleMusic)
+	clearGrid()
+	StartAuctionEvent:FireServer(selectedAuctionType)
+end)
+
+-- Bid flow
+bidButton.MouseButton1Click:Connect(function()
+	if not isConfirmingBid then
+		isConfirmingBid = true
+		bidInput.Visible = true
+		bidButton.Text = "CONFIRM BID"
+		bidButton.BackgroundColor3 = Color3.fromRGB(85, 255, 127)
+		return
+	end
+
+	local bidAmount = tonumber(bidInput.Text)
+	if bidAmount and bidAmount > 0 then
+		PlaceBidEvent:FireServer(bidAmount)
+	else
+		warn("Invalid bid amount")
+	end
+
+	isConfirmingBid = false
+	bidInput.Visible = false
+	bidInput.Text = ""
+	bidButton.Text = "BID"
+	bidButton.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
+end)
+
+ItemRevealedEvent.OnClientEvent:Connect(function(itemName)
+	GridSystem.DrawItem(gridContainer, itemName)
+end)
+
+SetupRosterEvent.OnClientEvent:Connect(function(participantList)
+	for _, child in ipairs(leftPanel:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+
+	for _, participant in ipairs(participantList) do
+		local slide = Instance.new("Frame")
+		slide.Name = participant.Name
+		slide.Size = UDim2.new(1, 0, 0, 100)
+		slide.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+		slide.BorderSizePixel = 2
+
+		local nameLabel = Instance.new("TextLabel")
+		nameLabel.Size = UDim2.new(0.6, 0, 0.45, 0)
+		nameLabel.Position = UDim2.new(0.4, 0, 0, 0)
+		nameLabel.Text = participant.Name
+		nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+		nameLabel.TextScaled = true
+		nameLabel.BackgroundTransparency = 1
+		nameLabel.Parent = slide
+
+		local bidLabel = Instance.new("TextLabel")
+		bidLabel.Name = "BidLabel"
+		bidLabel.Size = UDim2.new(0.6, 0, 0.45, 0)
+		bidLabel.Position = UDim2.new(0.4, 0, 0.5, 0)
+		bidLabel.Text = "Current Bid: $0"
+		bidLabel.TextColor3 = Color3.fromRGB(85, 255, 127)
+		bidLabel.TextScaled = true
+		bidLabel.BackgroundTransparency = 1
+		bidLabel.Parent = slide
+
+		local viewport = Instance.new("ViewportFrame")
+		viewport.Size = UDim2.new(0.4, 0, 1, 0)
+		viewport.BackgroundTransparency = 1
+		viewport.Parent = slide
+
+		createViewportAvatar(viewport, participant.UserId, participant.IsAI)
+		slide.Parent = leftPanel
+	end
+end)
+
+UpdateBidsEvent.OnClientEvent:Connect(function(highestBidderName, newBidAmount)
+	for _, slide in ipairs(leftPanel:GetChildren()) do
+		if slide:IsA("Frame") then
+			local bidLabel = slide:FindFirstChild("BidLabel")
+			if bidLabel then
+				if slide.Name == highestBidderName then
+					bidLabel.Text = "Current Bid: $" .. newBidAmount
+					bidLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+				else
+					bidLabel.TextColor3 = Color3.fromRGB(200, 50, 50)
+				end
+			end
+		end
+	end
+end)
+
+AuctionEndEvent.OnClientEvent:Connect(function(winnerName, winningBid, totalLootValue)
+	endScreen.ZIndex = 20
+
+	local profit = totalLootValue - winningBid
+	winnerText.Text = "Winner: " .. winnerName
+	spentText.Text = "Winning Bid: $" .. winningBid
+	valueText.Text = "Total Loot Value: $" .. totalLootValue
+
+	if profit >= 0 then
+		profitText.Text = "Profit: +$" .. profit
+		profitText.TextColor3 = Color3.fromRGB(85, 255, 127)
+	else
+		profitText.Text = "Loss: -$" .. math.abs(profit)
+		profitText.TextColor3 = Color3.fromRGB(255, 85, 85)
+	end
+
+	openFrame(endScreen)
+end)
+
+closeEndBtn.MouseButton1Click:Connect(function()
+	auctionListScreen.ZIndex = 1
+	auctionListScreen.Visible = true
+	closeFrame(endScreen)
+	closeFrame(activeAuctionFrame)
+	switchMusic(idleMusic, auctionMusic)
+	selectedAuctionType = nil
+	resetCardsForOpen()
+	task.delay(0.15, animateCardsIn)
+end)
+
+inventoryBtn.MouseButton1Click:Connect(function()
+	inventoryScreen.ZIndex = 20
+	openFrame(inventoryScreen)
+	sellPanel.Visible = false
+	if sellPreviewViewport then
+		ItemViewportClient.StopAutoRotate(sellPreviewViewport)
+		for _, child in ipairs(sellPreviewViewport:GetChildren()) do
+			child:Destroy()
+		end
+	end
+	loadInventory()
+end)
+
+closeInvBtn.MouseButton1Click:Connect(function()
+	if sellPreviewViewport then
+		ItemViewportClient.StopAutoRotate(sellPreviewViewport)
+	end
+	closeFrame(inventoryScreen)
+end)
+
+confirmSellBtn.MouseButton1Click:Connect(function()
+	if not selectedItemID then return end
+
+	local askingPrice = tonumber(sellPriceInput.Text)
+	if not askingPrice or askingPrice <= 0 then
+		sellPriceInput.Text = "INVALID NUMBER!"
+		return
+	end
+
+	SellItemEvent:FireServer(selectedItemID, askingPrice)
+	sellPanel.Visible = false
+	selectedItemID = nil
+	if sellPreviewViewport then
+		ItemViewportClient.StopAutoRotate(sellPreviewViewport)
+		for _, child in ipairs(sellPreviewViewport:GetChildren()) do
+			child:Destroy()
+		end
+	end
+	task.wait(0.2)
+	loadInventory()
+end)
+
+AuctionSyncEvent.OnClientEvent:Connect(function(currentRound, timeLeft)
+	local secondsStr = tostring(timeLeft)
+	if timeLeft < 10 then
+		secondsStr = "0" .. secondsStr
+	end
+
+	timerLabel.Text = "ROUND " .. currentRound .. "/5 | 00:" .. secondsStr
+	if timeLeft <= 5 then
+		timerLabel.TextColor3 = Color3.fromRGB(255, 85, 85)
+	else
+		timerLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	end
+end)
+
+
+-- === AUCTIONEER CALL SYSTEM ===
+local AuctioneerCallEvent = Remotes:WaitForChild("AuctioneerCallEvent")
+local auctioneerFrame = auctionUI:WaitForChild("AuctioneerFrame")
+local callImage = auctioneerFrame:WaitForChild("CallImage")
+
+local onceSfx = SoundService:WaitForChild("OnceSFX")
+local twiceSfx = SoundService:WaitForChild("TwiceSFX")
+local soldSfx = SoundService:WaitForChild("SoldSFX")
+
+local CallAssets = {
+	["Once"] = { Image = "rbxassetid://73326692925265", Sound = onceSfx },
+	["Twice"] = { Image = "rbxassetid://101004278142741", Sound = twiceSfx },
+	["Sold"] = { Image = "rbxassetid://83579471664928", Sound = soldSfx },
+}
+
+local function playAuctioneerCall(callType)
+	local data = CallAssets[callType]
+	if not data then return end
+
+	-- FIX: Force the frame to render OVER the Active Auction UI (which is ZIndex 10)
+	auctioneerFrame.ZIndex = 50 
+	callImage.ZIndex = 51
+
+	-- Make sure nothing is accidentally hidden
+	auctioneerFrame.Visible = true
+	callImage.Visible = true
+	callImage.BackgroundTransparency = 1 -- Make sure it has no ugly grey background!
+
+	-- Set the image and reset position to the left side off-screen
+	callImage.Image = data.Image
+	callImage.Position = UDim2.new(-0.5, 0, 0.5, 0)
+
+	-- Play the sound
+	data.Sound:Play()
+
+	-- 1. Slide to Middle
+	local slideIn = TweenService:Create(callImage, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0.5, 0, 0.5, 0)
+	})
+
+	-- 2. Slide to Right (Exit)
+	local slideOut = TweenService:Create(callImage, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+		Position = UDim2.new(1.5, 0, 0.5, 0)
+	})
+
+	slideIn:Play()
+
+	-- Wait 1.2 seconds in the middle, then slide out
+	task.delay(1.2, function()
+		slideOut:Play()
+	end)
+end
+
+AuctioneerCallEvent.OnClientEvent:Connect(playAuctioneerCall)
+
+GridSystem:
+
+local GridSystem = {}
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ItemDatabase = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ItemDatabase"))
+local ItemViewportClient = require(script.Parent:WaitForChild("ItemViewportClient"))
+
+local GRID_COLS = 10
+local GRID_ROWS = 15
+local CELL_GUTTER = 2 -- pixel spacing so outlines do not visually overlap
+
+local gridMatrix = {}
+
+function GridSystem.ResetGrid()
+	gridMatrix = {}
+	for x = 0, GRID_COLS - 1 do
+		gridMatrix[x] = {}
+		for y = 0, GRID_ROWS - 1 do
+			gridMatrix[x][y] = false
+		end
+	end
+end
+
+local function findEmptySpot(itemWidth, itemHeight)
+	for y = 0, GRID_ROWS - itemHeight do
+		for x = 0, GRID_COLS - itemWidth do
+			local isFree = true
+
+			for dy = 0, itemHeight - 1 do
+				for dx = 0, itemWidth - 1 do
+					if gridMatrix[x + dx][y + dy] then
+						isFree = false
+						break
+					end
+				end
+				if not isFree then break end
+			end
+
+			if isFree then
+				for dy = 0, itemHeight - 1 do
+					for dx = 0, itemWidth - 1 do
+						gridMatrix[x + dx][y + dy] = true
+					end
+				end
+				return x, y
+			end
+		end
+	end
+
+	return nil, nil
+end
+
+local function makeRarityBorder(itemFrame, rarity)
+	local rarityData = ItemDatabase.Rarities[rarity]
+	if not rarityData then return end
+
+	itemFrame.BorderSizePixel = 2
+	itemFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
+	itemFrame.BackgroundColor3 = rarityData.Color
+end
+
+function GridSystem.DrawItem(gridContainerFrame, itemName)
+	local itemData = ItemDatabase.Items[itemName]
+	if not itemData then
+		warn("GridSystem.DrawItem: Unknown item " .. tostring(itemName))
+		return
+	end
+
+	local width = itemData.GridSize[1]
+	local height = itemData.GridSize[2]
+	local gridX, gridY = findEmptySpot(width, height)
+
+	if not gridX or not gridY then
+		warn("Could not find a spot to fit " .. itemName)
+		return
+	end
+
+	local itemFrame = Instance.new("Frame")
+	itemFrame.Name = itemName
+	itemFrame.Size = UDim2.new(width / GRID_COLS, -(CELL_GUTTER * 2), height / GRID_ROWS, -(CELL_GUTTER * 2))
+	itemFrame.Position = UDim2.new(gridX / GRID_COLS, CELL_GUTTER, gridY / GRID_ROWS, CELL_GUTTER)
+	itemFrame.ClipsDescendants = true
+	makeRarityBorder(itemFrame, itemData.Rarity)
+	itemFrame.Parent = gridContainerFrame
+
+	local viewport = Instance.new("ViewportFrame")
+	viewport.Name = "ModelViewport"
+	viewport.Size = UDim2.new(1, -6, 1, -6)
+	viewport.Position = UDim2.new(0, 3, 0, 3)
+	viewport.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	viewport.BorderSizePixel = 0
+	viewport.Parent = itemFrame
+
+	local ok = ItemViewportClient.RenderModel(viewport, itemData.ModelName, itemName)
+	if not ok then
+		local fallbackLabel = Instance.new("TextLabel")
+		fallbackLabel.Size = UDim2.new(1, 0, 1, 0)
+		fallbackLabel.BackgroundTransparency = 1
+		fallbackLabel.Text = itemName
+		fallbackLabel.TextScaled = true
+		fallbackLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+		fallbackLabel.Parent = viewport
+	end
+end
+
+return GridSystem
+
+
+ItemViewportClient:
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local ItemViewportClient = {}
+
+local getModelDataFunction = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("GetItemModelViewportData")
+
+local modelDataCache = {}
+local spinConnections = setmetatable({}, { __mode = "k" })
+
+local function parseEnumMaterial(materialString)
+	local name = string.gsub(materialString or "", "Enum.Material.", "")
+	return Enum.Material[name] or Enum.Material.SmoothPlastic
+end
+
+local function parseEnumPartType(shapeString)
+	local name = string.gsub(shapeString or "", "Enum.PartType.", "")
+	return Enum.PartType[name] or Enum.PartType.Block
+end
+
+local function parseEnumMeshType(meshTypeString)
+	local name = string.gsub(meshTypeString or "", "Enum.MeshType.", "")
+	return Enum.MeshType[name] or Enum.MeshType.FileMesh
+end
+
+local function clearViewport(viewport)
+	for _, child in ipairs(viewport:GetChildren()) do
+		child:Destroy()
+	end
+end
+
+local function stopSpin(viewport)
+	local connection = spinConnections[viewport]
+	if connection then
+		connection:Disconnect()
+		spinConnections[viewport] = nil
+	end
+end
+
+local function getViewportModel(viewport)
+	for _, child in ipairs(viewport:GetChildren()) do
+		if child:IsA("Model") then
+			return child
+		end
+	end
+	return nil
+end
+
+local function buildModelFromData(modelData)
+	local model = Instance.new("Model")
+	model.Name = modelData.ModelName or "ViewportItem"
+
+	for _, partData in ipairs(modelData.Parts or {}) do
+		local part = Instance.new("Part")
+		if partData.ClassName ~= "MeshPart" then
+			part.Shape = parseEnumPartType(partData.Shape)
+		end
+
+		part.Name = partData.Name or "Part"
+		part.Size = Vector3.new(partData.Size[1], partData.Size[2], partData.Size[3])
+		part.Color = Color3.new(partData.Color[1], partData.Color[2], partData.Color[3])
+		part.Transparency = partData.Transparency or 0
+		part.Reflectance = partData.Reflectance or 0
+		part.Material = parseEnumMaterial(partData.Material)
+		part.Anchored = true
+		part.CanCollide = false
+		part.CastShadow = false
+
+		local c = partData.RelativeCFrame
+		part.CFrame = CFrame.new(unpack(c))
+
+		if partData.SpecialMesh then
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = parseEnumMeshType(partData.SpecialMesh.MeshType)
+			mesh.MeshId = partData.SpecialMesh.MeshId or ""
+			mesh.TextureId = partData.SpecialMesh.TextureId or ""
+			local scale = partData.SpecialMesh.Scale or {1, 1, 1}
+			mesh.Scale = Vector3.new(scale[1], scale[2], scale[3])
+			mesh.Parent = part
+		elseif partData.ClassName == "MeshPart" and (partData.MeshId and partData.MeshId ~= "") then
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.FileMesh
+			mesh.MeshId = partData.MeshId
+			mesh.TextureId = partData.TextureID or ""
+			mesh.Parent = part
+		end
+
+		part.Parent = model
+	end
+
+	return model
+end
+
+local function getOrFetchModelData(modelName, fallbackItemName)
+	local primaryKey = tostring(modelName or "")
+	local fallbackKey = tostring(fallbackItemName or "")
+	local cacheKey = primaryKey .. "|" .. fallbackKey
+
+	if modelDataCache[cacheKey] then
+		return modelDataCache[cacheKey]
+	end
+
+	if modelDataCache[primaryKey] then
+		return modelDataCache[primaryKey]
+	end
+
+	if fallbackKey ~= "" and modelDataCache[fallbackKey] then
+		return modelDataCache[fallbackKey]
+	end
+
+	local data = getModelDataFunction:InvokeServer(modelName, fallbackItemName)
+	if data then
+		modelDataCache[cacheKey] = data
+		if primaryKey ~= "" then
+			modelDataCache[primaryKey] = data
+		end
+		if fallbackKey ~= "" then
+			modelDataCache[fallbackKey] = data
+		end
+	end
+
+	return data
+end
+
+function ItemViewportClient.StopAutoRotate(viewport)
+	if not viewport then return end
+	stopSpin(viewport)
+end
+
+function ItemViewportClient.StartAutoRotate(viewport, degreesPerSecond)
+	if not viewport then return false end
+
+	local model = getViewportModel(viewport)
+	if not model then
+		return false
+	end
+
+	stopSpin(viewport)
+
+	local speed = tonumber(degreesPerSecond) or 45
+	spinConnections[viewport] = RunService.RenderStepped:Connect(function(dt)
+		if not viewport.Parent or not model.Parent then
+			stopSpin(viewport)
+			return
+		end
+		local radians = math.rad(speed) * dt
+		model:PivotTo(model:GetPivot() * CFrame.Angles(0, radians, 0))
+	end)
+
+	return true
+end
+
+function ItemViewportClient.RenderModel(viewport, modelName, fallbackItemName)
+	if not viewport or (not modelName and not fallbackItemName) then
+		return false
+	end
+
+	local modelData = getOrFetchModelData(modelName, fallbackItemName)
+	if not modelData then
+		return false
+	end
+
+	stopSpin(viewport)
+	clearViewport(viewport)
+
+	local model = buildModelFromData(modelData)
+	model.Parent = viewport
+
+	local camera = Instance.new("Camera")
+	camera.Name = "ItemViewportCamera"
+	camera.Parent = viewport
+	viewport.CurrentCamera = camera
+
+	local ext = modelData.ExtentsSize or {2, 2, 2}
+	local extents = Vector3.new(ext[1], ext[2], ext[3])
+	local maxDim = math.max(extents.X, extents.Y, extents.Z)
+	-- Slightly closer camera for a more zoomed-in preview
+	local distance = maxDim * 1.35 + 0.6
+	camera.CFrame = CFrame.new(Vector3.new(distance, distance * 0.45, distance), Vector3.new(0, extents.Y * 0.22, 0))
+
+	return true
+end
+
+return ItemViewportClient
